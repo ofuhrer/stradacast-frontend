@@ -1,0 +1,37 @@
+{
+  "name": "stradacast-frontend",
+  "version": "0.1.0",
+  "description": "Experimental StradaCast map and forecast reader",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "playwright test"
+  },
+  "type": "module",
+  "dependencies": {
+    "@fontsource-variable/inter": "5.3.2",
+    "@maplibre/vt-pbf": "4.3.5",
+    "apache-arrow": "21.2.0",
+    "comlink": "4.4.2",
+    "flatbush": "4.10.0",
+    "hyparquet": "1.35.3",
+    "hyparquet-compressors": "1.1.5",
+    "lucide-react": "1.94.0",
+    "maplibre-gl": "6.23.0",
+    "pmtiles": "4.5.0",
+    "proj4": "2.23.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "@types/node": "26.6.12",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "prettier": "3.10.3",
+    "typescript": "7.1.2",
+    "vite": "8.4.5"
+  },
+  "private": true
+}

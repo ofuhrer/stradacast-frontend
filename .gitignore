@@ -1,0 +1,13 @@
+node_modules
+dist
+.build
+.venv
+__pycache__
+*.local
+test-results
+public/feed
+.DS_Store
+.ruff_cache
+.env*
+.private/
+playwright-report/

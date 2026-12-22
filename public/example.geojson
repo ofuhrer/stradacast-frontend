@@ -1,0 +1,8 @@
+{
+ "type":"FeatureCollection",
+ "properties":{"model":"Winter example","cycle":"2026-01-12T00:00:00Z","times":["2026-01-12T01:00:00Z","2026-01-12T02:00:00Z","2026-01-12T03:00:00Z"],"source":"Synthetic input, illustrative geometry"},
+ "features":[
+ {"type":"Feature","geometry":{"type":"LineString","coordinates":[[8.60,46.80],[8.59,46.76],[8.62,46.73]]},"properties":{"road":"R1","name":"Reuss valley","canton":"UR","elevation":560,"state":[3,7,8],"temperature":[1.2,-0.2,-1.1],"iceProbability":[0.06,0.25,0.81]}},
+ {"type":"Feature","geometry":{"type":"Point","coordinates":[8.61,46.70]},"properties":{"road":"R2","name":"Upper valley","canton":"UR","elevation":940,"state":[5,6,8],"temperature":[-1.4,-1,-1.8],"iceProbability":[0.1,0.25,0.68]}}
+ ]
+}

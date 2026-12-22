@@ -1,0 +1,146 @@
+export const cantons: Record<string, string> = {
+  ZH: 'Zürich',
+  BE: 'Bern',
+  LU: 'Luzern',
+  UR: 'Uri',
+  SZ: 'Schwyz',
+  OW: 'Obwalden',
+  NW: 'Nidwalden',
+  GL: 'Glarus',
+  ZG: 'Zug',
+  FR: 'Fribourg',
+  SO: 'Solothurn',
+  BS: 'Basel-Stadt',
+  BL: 'Basel-Landschaft',
+  SH: 'Schaffhausen',
+  AR: 'Appenzell Ausserrhoden',
+  AI: 'Appenzell Innerrhoden',
+  SG: 'St. Gallen',
+  GR: 'Graubünden',
+  AG: 'Aargau',
+  TG: 'Thurgau',
+  TI: 'Ticino',
+  VD: 'Vaud',
+  VS: 'Valais',
+  NE: 'Neuchâtel',
+  GE: 'Genève',
+  JU: 'Jura',
+  LI: 'Liechtenstein',
+  '–': 'Unassigned',
+}
+export const states = [
+  'No data',
+  'Dry',
+  'Damp',
+  'Wet',
+  'Standing water',
+  'Snow',
+  'Slush',
+  'Frost',
+  'Ice',
+  'Snow and ice',
+]
+export const colors = [
+  '#99a3b1',
+  '#17b64a',
+  '#31c9c2',
+  '#078af5',
+  '#2250bc',
+  '#9956ef',
+  '#ff9f00',
+  '#d347b0',
+  '#fa5355',
+  '#872a61',
+]
+export const layers = ['Road state', 'Surface temperature', 'Ice probability'] as const
+export type Layer = (typeof layers)[number]
+export const bins = [
+  states,
+  ['No data', 'Below −5 °C', '−5 to <0 °C', '0 to <2 °C', '2 to <5 °C', '5 °C and above'],
+  ['No data', 'Below 10%', '10 to <30%', '30 to <50%', '50 to <80%', '80% and above'],
+]
+export const palettes = [
+  colors,
+  [colors[0], '#7140d5', '#1476e5', '#23baba', '#f9a32e', '#dc5245'],
+  [colors[0], '#1bac70', '#6ebc51', '#e8bb15', '#fd8033', '#df3157'],
+]
+export type Pair = [number, number]
+export type Box = [Pair, Pair]
+export type Run = {
+  id: string
+  model: string
+  cycle: string
+  times: string[]
+  source: string
+  network: string
+  frames?: string[]
+  trajectoryCount?: number
+  analysis?: boolean
+  strips?: string[]
+  blockSize?: number
+  networkVersion?: string
+  statistic?: string
+}
+export type Info = Run & { size: number; zones: string[]; layers: number[] }
+export type Row = {
+  id: number
+  name: string
+  road: string
+  zone: string
+  point: Pair
+  alt: number
+  length: number
+  state: number
+  temp: number
+  prob: number
+  count: number
+  flags: number
+  bin: number
+}
+export type Scope = { zone: string; roads: string[] }
+export type Filter = Scope & {
+  layer: number
+  index: number
+  only: number
+  sort: 'priority' | 'cold' | 'ice'
+}
+export type Snapshot = {
+  bounds: Box
+  counts: number[]
+  size: number
+  priority: Row[]
+  revision: number
+  km: number
+  points: boolean
+}
+export function formatTemp(value: number) {
+  return Number.isFinite(value) ? value.toFixed(1) + ' °C' : '—'
+}
+export function percent(v: number) {
+  return Number.isFinite(v) ? Math.round(v * 100) + '%' : '—'
+}
+export const shortDate = (s: string, zone: string, year = false) =>
+  new Date(s)
+    .toLocaleDateString('en-GB', {
+      timeZone: zone,
+      weekday: 'short',
+      day: 'numeric',
+      month: 'short',
+      year: year ? 'numeric' : undefined,
+    })
+    .replace(',', '')
+export const hour = (s: string, zone = 'UTC') =>
+  new Date(s).toLocaleTimeString('en-GB', { timeZone: zone, hour: '2-digit', minute: '2-digit' })
+export function checkRun(r: Run) {
+  const iso = (s: string) =>
+    typeof s === 'string' && /T.*(Z|[+-]\d\d:\d\d)$/.test(s) && Number.isFinite(Date.parse(s))
+  if (
+    !r ||
+    ![r.model, r.id, r.source, r.network].every((v) => typeof v === 'string' && v.trim()) ||
+    !iso(r.cycle) ||
+    !Array.isArray(r.times) ||
+    !r.times.length ||
+    r.times.some((v, i) => !iso(v) || (i && Date.parse(v) <= Date.parse(r.times[i - 1])))
+  )
+    throw Error('Provide a model, source, network, cycle and increasing ISO dates with time zones.')
+}

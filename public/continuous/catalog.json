@@ -1,0 +1,137 @@
+{
+  "runs": [
+    {
+      "id": "64a65c6cd95fbbad9b97b1758be76811",
+      "networkVersion": "c63778ee0518f5402dc4f9b7224e02245cbdb2e5c428a1ff411536ee1d796027",
+      "model": "ICON-CH2-EPS",
+      "analysis": false,
+      "source": "Synthetic GRIB / User points \u00b7 User points",
+      "cycle": "2026-01-01T03:00:00+00:00",
+      "statistic": "Mean surface temperature \u00b7 representative",
+      "trajectoryCount": 336,
+      "times": [
+        "2026-01-01T03:15:00+00:00",
+        "2026-01-01T03:30:00+00:00",
+        "2026-01-01T03:45:00+00:00",
+        "2026-01-01T04:00:00+00:00"
+      ],
+      "network": "d6f0b64ae6c1c24c20ccf95e8f28345e0986a9f117dd1e9151007568980f0649.arrow.bin",
+      "strips": [
+        "64a65c6cd95fbbad9b97b1758be76811-s0.arrow.bin"
+      ],
+      "blockSize": 1024,
+      "frames": [
+        "64a65c6cd95fbbad9b97b1758be76811-0.arrow.bin",
+        "64a65c6cd95fbbad9b97b1758be76811-1.arrow.bin",
+        "64a65c6cd95fbbad9b97b1758be76811-2.arrow.bin",
+        "64a65c6cd95fbbad9b97b1758be76811-3.arrow.bin"
+      ]
+    },
+    {
+      "id": "36e1b456e6b7de3cd844a93c3fb26fa1",
+      "networkVersion": "c63778ee0518f5402dc4f9b7224e02245cbdb2e5c428a1ff411536ee1d796027",
+      "model": "ICON-CH1-EPS",
+      "analysis": false,
+      "source": "Synthetic GRIB / User points \u00b7 User points",
+      "cycle": "2026-01-01T03:00:00+00:00",
+      "statistic": "Mean surface temperature \u00b7 representative",
+      "trajectoryCount": 176,
+      "times": [
+        "2026-01-01T03:15:00+00:00",
+        "2026-01-01T03:30:00+00:00",
+        "2026-01-01T03:45:00+00:00",
+        "2026-01-01T04:00:00+00:00"
+      ],
+      "network": "d6f0b64ae6c1c24c20ccf95e8f28345e0986a9f117dd1e9151007568980f0649.arrow.bin",
+      "strips": [
+        "36e1b456e6b7de3cd844a93c3fb26fa1-s0.arrow.bin"
+      ],
+      "blockSize": 1024,
+      "frames": [
+        "36e1b456e6b7de3cd844a93c3fb26fa1-0.arrow.bin",
+        "36e1b456e6b7de3cd844a93c3fb26fa1-1.arrow.bin",
+        "36e1b456e6b7de3cd844a93c3fb26fa1-2.arrow.bin",
+        "36e1b456e6b7de3cd844a93c3fb26fa1-3.arrow.bin"
+      ]
+    },
+    {
+      "id": "f47370794ee42a15e646f75c0d437ddb",
+      "networkVersion": "c63778ee0518f5402dc4f9b7224e02245cbdb2e5c428a1ff411536ee1d796027",
+      "model": "KENDA-CH1",
+      "analysis": true,
+      "source": "Synthetic deterministic analysis example \u00b7 User points",
+      "cycle": "2026-01-01T03:00:00+00:00",
+      "statistic": "Mean surface temperature \u00b7 representative",
+      "trajectoryCount": 16,
+      "times": [
+        "2026-01-01T01:00:00+00:00",
+        "2026-01-01T02:00:00+00:00",
+        "2026-01-01T03:00:00+00:00"
+      ],
+      "network": "d6f0b64ae6c1c24c20ccf95e8f28345e0986a9f117dd1e9151007568980f0649.arrow.bin",
+      "strips": [
+        "f47370794ee42a15e646f75c0d437ddb-s0.arrow.bin"
+      ],
+      "blockSize": 1024,
+      "frames": [
+        "f47370794ee42a15e646f75c0d437ddb-0.arrow.bin",
+        "f47370794ee42a15e646f75c0d437ddb-1.arrow.bin",
+        "f47370794ee42a15e646f75c0d437ddb-2.arrow.bin"
+      ]
+    },
+    {
+      "id": "d2832f36b834966069504779134111bd",
+      "networkVersion": "c63778ee0518f5402dc4f9b7224e02245cbdb2e5c428a1ff411536ee1d796027",
+      "model": "ICON-CH1-EPS",
+      "analysis": false,
+      "source": "Synthetic GRIB / User points \u00b7 User points",
+      "cycle": "2026-01-01T01:00:00+00:00",
+      "statistic": "Mean surface temperature \u00b7 representative",
+      "trajectoryCount": 176,
+      "times": [
+        "2026-01-01T01:15:00+00:00",
+        "2026-01-01T01:30:00+00:00",
+        "2026-01-01T01:45:00+00:00",
+        "2026-01-01T02:00:00+00:00"
+      ],
+      "network": "d6f0b64ae6c1c24c20ccf95e8f28345e0986a9f117dd1e9151007568980f0649.arrow.bin",
+      "strips": [
+        "d2832f36b834966069504779134111bd-s0.arrow.bin"
+      ],
+      "blockSize": 1024,
+      "frames": [
+        "d2832f36b834966069504779134111bd-0.arrow.bin",
+        "d2832f36b834966069504779134111bd-1.arrow.bin",
+        "d2832f36b834966069504779134111bd-2.arrow.bin",
+        "d2832f36b834966069504779134111bd-3.arrow.bin"
+      ]
+    },
+    {
+      "id": "95e41868e861af11e16d7240e45bdc4c",
+      "networkVersion": "c63778ee0518f5402dc4f9b7224e02245cbdb2e5c428a1ff411536ee1d796027",
+      "model": "ICON-CH2-EPS",
+      "analysis": false,
+      "source": "Synthetic GRIB / User points \u00b7 User points",
+      "cycle": "2026-01-01T01:00:00+00:00",
+      "statistic": "Mean surface temperature \u00b7 representative",
+      "trajectoryCount": 336,
+      "times": [
+        "2026-01-01T01:15:00+00:00",
+        "2026-01-01T01:30:00+00:00",
+        "2026-01-01T01:45:00+00:00",
+        "2026-01-01T02:00:00+00:00"
+      ],
+      "network": "d6f0b64ae6c1c24c20ccf95e8f28345e0986a9f117dd1e9151007568980f0649.arrow.bin",
+      "strips": [
+        "95e41868e861af11e16d7240e45bdc4c-s0.arrow.bin"
+      ],
+      "blockSize": 1024,
+      "frames": [
+        "95e41868e861af11e16d7240e45bdc4c-0.arrow.bin",
+        "95e41868e861af11e16d7240e45bdc4c-1.arrow.bin",
+        "95e41868e861af11e16d7240e45bdc4c-2.arrow.bin",
+        "95e41868e861af11e16d7240e45bdc4c-3.arrow.bin"
+      ]
+    }
+  ]
+}
