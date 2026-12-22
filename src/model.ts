@@ -75,6 +75,8 @@ export type Run = {
   network: string
   frames?: string[]
   trajectoryCount?: number
+  mode?: 'light' | 'full'
+  cantons?: string[]
   analysis?: boolean
   strips?: string[]
   blockSize?: number

@@ -53,6 +53,34 @@ const labels: GeoJSON.FeatureCollection = {
     properties: { name },
   })),
 }
+function roadWidth(casing: boolean, dense: boolean): ExpressionSpecification {
+  return dense
+    ? [
+        'interpolate',
+        ['linear'],
+        ['zoom'],
+        6,
+        casing ? 1.2 : 0.7,
+        11,
+        casing ? 2 : 1.3,
+        14,
+        casing ? 5 : 3.5,
+        17,
+        casing ? 11 : 8,
+      ]
+    : [
+        'interpolate',
+        ['linear'],
+        ['zoom'],
+        5,
+        casing ? 3 : 1.5,
+        8,
+        casing ? 6 : 3.7,
+        12,
+        casing ? 10 : 7,
+      ]
+}
+
 function style(): StyleSpecification {
   return {
     version: 8,
@@ -125,19 +153,7 @@ function style(): StyleSpecification {
         'source-layer': 'roads',
         layout: { 'line-join': 'round' as const, 'line-cap': 'round' as const },
         paint: {
-          'line-width': (i === 2
-            ? 17
-            : [
-                'interpolate',
-                ['linear'],
-                ['zoom'],
-                5,
-                i === 0 ? 3 : 1.5,
-                8,
-                i === 0 ? 6 : 3.7,
-                12,
-                i === 0 ? 10 : 7,
-              ]) as ExpressionSpecification | number,
+          'line-width': i === 2 ? 17 : roadWidth(i === 0, false),
           'line-color': '#fff',
           'line-opacity': i === 2 ? 0 : 1,
         },
@@ -325,6 +341,9 @@ export function MapView({
     map.setFilter('focus', ['==', 'code', zone])
     ;(map.getSource('roads') as VectorTileSource).setTiles(tiles(snap.revision))
     if (last.current !== scopeKey && snap.size) {
+      const dense = snap.size > 10000
+      map.setPaintProperty('casing', 'line-width', roadWidth(true, dense))
+      map.setPaintProperty('route', 'line-width', roadWidth(false, dense))
       last.current = scopeKey
       fit(true)
     }

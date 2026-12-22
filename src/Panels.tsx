@@ -97,7 +97,7 @@ export function ScopeDialog({
       <label className="label">
         Area
         <select value={zone} onChange={(e) => setZone(e.target.value)}>
-          <option value="">Switzerland · all available</option>
+          <option value="">{networkName(info)} · all available</option>
           {info.zones.map((c) => (
             <option key={c} value={c}>
               {cantons[c]} ({c})
@@ -144,6 +144,18 @@ export function ScopeDialog({
     </Dialog>
   )
 }
+// Keep the full swisstopo identifier in search and the detail panel.
+function badge(id: string) {
+  return /^\{[A-Fa-f0-9-]{36}\}$/.test(id) ? id.slice(1, 7) : id
+}
+
+function sectionName(row: Row) {
+  const suffix = ' · ' + row.road.slice(0, 12)
+  return row.road.startsWith('{') && row.name.endsWith(suffix)
+    ? row.name.slice(0, -suffix.length)
+    : row.name
+}
+
 function Road({ row, onPick }: { row: Row; onPick: (id: number) => void }) {
   return (
     <button
@@ -151,8 +163,10 @@ function Road({ row, onPick }: { row: Row; onPick: (id: number) => void }) {
       onClick={() => onPick(row.id)}
       title={row.road + ' · ' + row.name + ' · ' + states[row.state]}
     >
-      <span className="badge">{row.road}</span>
-      <span>{row.name}</span>
+      <span className="badge" title={row.road}>
+        {badge(row.road)}
+      </span>
+      <span>{sectionName(row)}</span>
       <i style={{ background: colors[row.state] }} />
       <span>{formatTemp(row.temp)}</span>
     </button>
@@ -215,9 +229,12 @@ export function Finder({ pick, snap }: { pick: (id: number) => void; snap: Snaps
     </div>
   )
 }
-export const scopeName = (f: Scope) =>
+function networkName(info: Info) {
+  return info.cantons?.length === 1 ? cantons[info.cantons[0]] || 'Selected network' : 'Switzerland'
+}
+export const scopeName = (f: Scope, info: Info) =>
   [
-    cantons[f.zone] || (f.roads.length ? '' : 'Switzerland'),
+    cantons[f.zone] || (f.roads.length ? '' : networkName(info)),
     f.roads.length > 2 ? f.roads.length + ' roads' : f.roads.join(', '),
   ]
     .filter(Boolean)
@@ -249,7 +266,7 @@ export function Overview({ snap, info, filter, patch, scope, pick, all, collapse
       </div>
       <button className="field" onClick={scope}>
         <MapPin size={20} />
-        <span>{scopeName(filter)}</span>
+        <span>{scopeName(filter, info)}</span>
         <ChevronDown size={18} />
       </button>
       <label className="field">
@@ -330,12 +347,14 @@ export function Overview({ snap, info, filter, patch, scope, pick, all, collapse
   )
 }
 export function RoadsTable({
+  info,
   snap,
   filter,
   pick,
   scope,
   patch,
 }: {
+  info: Info
   snap: Snapshot
   filter: Settings
   pick: (id: number) => void
@@ -367,7 +386,7 @@ export function RoadsTable({
       <div className="tabletools">
         <button className="field" onClick={scope}>
           <MapPin size={17} />
-          <span>{scopeName(filter)}</span>
+          <span>{scopeName(filter, info)}</span>
           <ChevronDown size={16} />
         </button>
         <input
@@ -415,7 +434,9 @@ export function RoadsTable({
             {result.rows.map((r) => (
               <tr key={r.id} onClick={() => pick(r.id)}>
                 <td>
-                  <button className="badge">{r.road}</button>
+                  <button className="badge" title={r.road}>
+                    {badge(r.road)}
+                  </button>
                 </td>
                 <td>{r.name}</td>
                 <td>{r.zone}</td>
@@ -485,8 +506,10 @@ export function Detail({
   return (
     <aside className="overview shadow detail">
       <div className="title">
-        <span className="badge">{row.road}</span>
-        <h2>{row.name}</h2>
+        <span className="badge" title={row.road}>
+          {badge(row.road)}
+        </span>
+        <h2>{sectionName(row)}</h2>
         <button onClick={close} aria-label="Back to overview">
           <X size={20} />
         </button>

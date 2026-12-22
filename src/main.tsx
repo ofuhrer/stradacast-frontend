@@ -232,7 +232,14 @@ function App() {
         {info && snap ? (
           <>
             {table ? (
-              <RoadsTable snap={snap} filter={filter} patch={patch} scope={scope} pick={pick} />
+              <RoadsTable
+                info={info}
+                snap={snap}
+                filter={filter}
+                patch={patch}
+                scope={scope}
+                pick={pick}
+              />
             ) : (
               <>
                 <Finder snap={snap} pick={pick} />

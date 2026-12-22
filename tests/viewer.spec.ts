@@ -122,7 +122,10 @@ test('a failed refresh keeps the pinned frame usable', async ({ page }) => {
   await page.clock.install()
   await page.goto('/?feed=/sample-feed/catalog.json')
   await expect(page.locator('.bubble')).toHaveText('00:15')
-  await page.route('**/sample-feed/catalog.json', (route) => route.fulfill({ json: { runs: [] } }))
+  await page.route(
+    (url) => url.pathname === '/sample-feed/catalog.json',
+    (route) => route.fulfill({ json: { runs: [] } }),
+  )
   await page.clock.fastForward(60001)
   await expect(page.locator('.toast')).toContainText('Refresh failed')
   await button(page, 'Next time').click()
@@ -155,4 +158,20 @@ test('independent analysis checkpoints and both ICON ensembles', async ({ page }
     await expect(page.locator('dl')).toContainText(count + ' / ' + count)
     await button(page, 'Back to overview').click()
   }
+})
+test('canton and control labels survive a change of view', async ({ page }) => {
+  await page.route(
+    (url) => url.pathname === '/sample-feed/catalog.json',
+    async (route) => {
+      const response = await route.fetch()
+      const catalog = await response.json()
+      Object.assign(catalog.runs[0], { cantons: ['BS'], mode: 'light' })
+      await route.fulfill({ json: catalog })
+    },
+  )
+  await page.goto('/?feed=/sample-feed/catalog.json')
+  await expect(button(page, 'Basel-Stadt')).toBeVisible()
+  await expect(page.locator('.run')).toContainText('Control')
+  await button(page, 'Table').click()
+  await expect(button(page, 'Basel-Stadt')).toBeVisible()
 })

@@ -1073,7 +1073,7 @@ tbody tr:hover {
     gap: 4px;
     line-height: 1.1;
     margin-left: 0;
-    max-width: 55px;
+    max-width: 82px;
   }
   .status i {
     width: 7px;
@@ -1250,7 +1250,7 @@ tbody tr:hover {
 @media (max-width: 480px) {
   .status {
     gap: 3px;
-    max-width: 55px;
+    max-width: 82px;
     font-size: 10px;
   }
   .status i {

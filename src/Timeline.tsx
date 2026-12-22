@@ -36,7 +36,14 @@ export function Timeline({
           <span>
             <b>{run.model}</b>
             <small>
-              {run.analysis ? 'Analysis' : 'Run'} {hour(run.cycle)} UTC
+              {run.analysis
+                ? 'Analysis'
+                : run.mode === 'light'
+                  ? 'Control'
+                  : run.mode === 'full'
+                    ? 'Ensemble'
+                    : 'Run'}{' '}
+              {hour(run.cycle)} UTC
             </small>
           </span>
           <ChevronDown size={18} />
@@ -53,7 +60,10 @@ export function Timeline({
                   choose(r)
                 }}
               >
-                <b>{r.model}</b>
+                <b>
+                  {r.model}
+                  {!r.analysis && r.mode === 'light' && ' · Control'}
+                </b>
                 <small>
                   {shortDate(r.cycle, 'UTC', true)} · {hour(r.cycle)} UTC
                 </small>
