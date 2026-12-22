@@ -25,7 +25,7 @@ Open [the map](http://127.0.0.1:5178/). The initial scene uses 4,325 illustrativ
 
 ## Export and workflow integration
 
-[System architecture](https://github.com/ofuhrer/stradacast/blob/7b86e5d0fb535a7e008dd82faf460a7b7b5c1014/docs/guide/system.md) · [Core](https://github.com/ofuhrer/stradacast) · [Optional workflow](https://github.com/ofuhrer/stradacast-workflow)
+[System architecture](https://github.com/ofuhrer/stradacast/blob/main/docs/guide/system.md) · [Core](https://github.com/ofuhrer/stradacast) · [Optional workflow](https://github.com/ofuhrer/stradacast-workflow)
 
 The standalone reader runs entirely in the browser. The optional Python exporter currently lives in this repository. The planned split puts portable writing in the core and operational catalogue updates in the workflow. Neither is needed to open an existing file.
 
