@@ -1,3 +1,5 @@
+import { checkProducts, productTitles } from './products'
+import type { Districts } from './districts'
 export const cantons: Record<string, string> = {
   ZH: 'Zürich',
   BE: 'Bern',
@@ -52,7 +54,7 @@ export const colors = [
   '#fa5355',
   '#872a61',
 ]
-export const layers = ['Road state', 'Surface temperature', 'Ice probability'] as const
+export const layers = ['Road state', 'Surface temperature', 'Ice probability', ...productTitles] as const
 export type Layer = (typeof layers)[number]
 export const bins = [
   states,
@@ -64,6 +66,27 @@ export const palettes = [
   [colors[0], '#7140d5', '#1476e5', '#23baba', '#f9a32e', '#dc5245'],
   [colors[0], '#1bac70', '#6ebc51', '#e8bb15', '#fd8033', '#df3157'],
 ]
+for (let i = 0; i < 8; i++) {
+  bins.push(bins[2])
+  palettes.push(palettes[2])
+}
+export const cuts = [
+  [0.01, 0.1, 0.5, 1],
+  [0.1, 1, 5, 10],
+  [0.5, 1, 2, 4],
+]
+for (const [i, [a, b, c, d]] of cuts.entries()) {
+  const unit = i === 2 ? '°C' : 'mm'
+  bins.push([
+    'No data',
+    'Below ' + a + ' ' + unit,
+    a + ' to <' + b + ' ' + unit,
+    b + ' to <' + c + ' ' + unit,
+    c + ' to <' + d + ' ' + unit,
+    d + ' ' + unit + ' and above',
+  ])
+  palettes.push([colors[0], '#95cfc7', '#4eafd1', '#3a7cd6', '#6657c9', '#7d298d'])
+}
 export type Pair = [number, number]
 export type Box = [Pair, Pair]
 export type Run = {
@@ -80,6 +103,9 @@ export type Run = {
   analysis?: boolean
   strips?: string[]
   blockSize?: number
+  productSchema?: number
+  products?: string[]
+  intervalMinutes?: number
   networkVersion?: string
   statistic?: string
 }
@@ -97,16 +123,21 @@ export type Row = {
   prob: number
   count: number
   flags: number
+  metric: number
   bin: number
 }
 export type Scope = { zone: string; roads: string[] }
 export type Filter = Scope & {
+  hours: number
+  regional: boolean
+  combine: boolean
   layer: number
   index: number
   only: number
   sort: 'priority' | 'cold' | 'ice'
 }
 export type Snapshot = {
+  districts?: Districts
   bounds: Box
   counts: number[]
   size: number
@@ -134,6 +165,7 @@ export const shortDate = (s: string, zone: string, year = false) =>
 export const hour = (s: string, zone = 'UTC') =>
   new Date(s).toLocaleTimeString('en-GB', { timeZone: zone, hour: '2-digit', minute: '2-digit' })
 export function checkRun(r: Run) {
+  checkProducts(r)
   const iso = (s: string) =>
     typeof s === 'string' && /T.*(Z|[+-]\d\d:\d\d)$/.test(s) && Number.isFinite(Date.parse(s))
   if (

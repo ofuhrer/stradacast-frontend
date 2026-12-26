@@ -28,6 +28,10 @@ import {
   type Snapshot,
   type Scope,
 } from './model'
+import { Briefing } from './Briefing'
+import { Meteogram } from './Meteogram'
+import type { Reading } from './products'
+import type { Run } from './model'
 import { engine } from './client'
 
 export function Dialog({
@@ -229,8 +233,16 @@ export function Finder({ pick, snap }: { pick: (id: number) => void; snap: Snaps
     </div>
   )
 }
+function measure(row: Row, l: number) {
+  return !isFinite(row.metric)
+    ? '—'
+    : l < 11
+      ? percent(row.metric)
+      : row.metric.toFixed(2) + (l === 13 ? ' °C' : ' mm')
+}
 function networkName(info: Info) {
-  return info.cantons?.length === 1 ? cantons[info.cantons[0]] || 'Selected network' : 'Switzerland'
+  const zones = info.cantons?.length ? info.cantons : info.zones.filter((code) => code !== '–')
+  return zones.length === 1 ? cantons[zones[0]] || 'Selected network' : 'Switzerland'
 }
 export const scopeName = (f: Scope, info: Info) =>
   [
@@ -240,6 +252,10 @@ export const scopeName = (f: Scope, info: Info) =>
     .filter(Boolean)
     .join(' · ')
 type OverviewProps = {
+  zone: string
+  runs: Run[]
+  area?: number
+  setArea: (id?: number) => void
   snap: Snapshot
   info: Info
   filter: Settings
@@ -249,7 +265,20 @@ type OverviewProps = {
   all: () => void
   collapse: () => void
 }
-export function Overview({ snap, info, filter, patch, scope, pick, all, collapse }: OverviewProps) {
+export function Overview({
+  zone,
+  runs,
+  area,
+  setArea,
+  snap,
+  info,
+  filter,
+  patch,
+  scope,
+  pick,
+  all,
+  collapse,
+}: OverviewProps) {
   const [sort, setSort] = useState(false)
   const total = snap.counts.reduce((a, b) => a + b, 0),
     l = filter.layer
@@ -259,7 +288,7 @@ export function Overview({ snap, info, filter, patch, scope, pick, all, collapse
   return (
     <aside className="overview shadow">
       <div className="title">
-        <h2>Network overview</h2>
+        <h2>{snap.districts ? 'Regional briefing' : 'Network overview'}</h2>
         <button className="outline icon" aria-label="Collapse overview" onClick={collapse}>
           <ChevronLeft size={18} />
         </button>
@@ -303,46 +332,64 @@ export function Overview({ snap, info, filter, patch, scope, pick, all, collapse
           <i style={{ background: palettes[l][i] }} />
           {bins[l][i]}
           {filter.only === i && <Check size={15} />}
-          <span>{share(i).toFixed(1)} %</span>
+          <span>{share(i) > 0 && share(i) < 0.05 ? '<0.1' : share(i).toFixed(1)} %</span>
         </button>
       ))}
       {!snap.size && <p>No matching samples. Change the area or filter.</p>}
-      <div className="priorities">
-        <div className="title">
-          <h3>
-            {filter.sort === 'cold'
-              ? 'Coldest roads'
-              : filter.sort === 'ice'
-                ? 'Highest ice probability'
-                : 'Priority roads'}
-          </h3>
-          <button className="outline icon" aria-label="Rank roads" onClick={() => setSort(!sort)}>
-            <Filter size={17} />
+      {filter.hours > 0 && filter.hours * 60 > (info.intervalMinutes ?? 60) && (
+        <p className="windowNote">
+          Window ·{' '}
+          {l === 0
+            ? 'Highest priority state'
+            : l === 1
+              ? 'Minimum temperature'
+              : l === 13
+                ? 'Maximum spread'
+                : l >= 11
+                  ? 'Maximum amount'
+                  : 'Peak fraction'}
+        </p>
+      )}
+      {snap.districts ? (
+        <Briefing {...{ zone, info, runs, area, setArea, snap, filter, patch, pick }} />
+      ) : (
+        <div className="priorities">
+          <div className="title">
+            <h3>
+              {filter.sort === 'cold'
+                ? 'Coldest roads'
+                : filter.sort === 'ice'
+                  ? 'Highest ice probability'
+                  : 'Priority roads'}
+            </h3>
+            <button className="outline icon" aria-label="Rank roads" onClick={() => setSort(!sort)}>
+              <Filter size={17} />
+            </button>
+          </div>
+          {sort && (
+            <div className="sort shadow">
+              {(['priority', 'cold', 'ice'] as const).map((s, i) => (
+                <button
+                  key={s}
+                  className={filter.sort === s ? 'active' : ''}
+                  onClick={() => {
+                    patch({ sort: s })
+                    setSort(false)
+                  }}
+                >
+                  {['Road state priority', 'Lowest surface temperature', 'Highest ice probability'][i]}
+                </button>
+              ))}
+            </div>
+          )}
+          {snap.priority.map((r) => (
+            <Road key={r.id} row={r} onPick={pick} />
+          ))}
+          <button className="link" onClick={all}>
+            View all roads <ArrowRight size={17} />
           </button>
         </div>
-        {sort && (
-          <div className="sort shadow">
-            {(['priority', 'cold', 'ice'] as const).map((s, i) => (
-              <button
-                key={s}
-                className={filter.sort === s ? 'active' : ''}
-                onClick={() => {
-                  patch({ sort: s })
-                  setSort(false)
-                }}
-              >
-                {['Road state priority', 'Lowest surface temperature', 'Highest ice probability'][i]}
-              </button>
-            ))}
-          </div>
-        )}
-        {snap.priority.map((r) => (
-          <Road key={r.id} row={r} onPick={pick} />
-        ))}
-        <button className="link" onClick={all}>
-          View all roads <ArrowRight size={17} />
-        </button>
-      </div>
+      )}
     </aside>
   )
 }
@@ -422,9 +469,10 @@ export function RoadsTable({
                 'Section',
                 'Canton',
                 'Elevation',
-                'Road state',
-                'Surface',
-                'Ice probability',
+                filter.hours > 1 ? 'Priority state' : 'Road state',
+                filter.hours > 1 ? 'Min surface' : 'Surface',
+                filter.hours > 1 ? 'Peak ice fraction' : 'Ice probability',
+                ...(filter.layer >= 3 ? [layers[filter.layer]] : []),
               ].map((s) => (
                 <th key={s}>{s}</th>
               ))}
@@ -447,6 +495,7 @@ export function RoadsTable({
                 </td>
                 <td>{formatTemp(r.temp)}</td>
                 <td>{percent(r.prob)}</td>
+                {filter.layer >= 3 && <td>{measure(r, filter.layer)}</td>}
               </tr>
             ))}
           </tbody>
@@ -471,6 +520,8 @@ export function RoadsTable({
   )
 }
 export function Detail({
+  filter,
+  history,
   row,
   info,
   zone,
@@ -478,6 +529,8 @@ export function Detail({
   step,
   close,
 }: {
+  filter: Settings
+  history?: Run
   row: Row
   info: Info
   zone: string
@@ -486,7 +539,8 @@ export function Detail({
   close: () => void
 }) {
   const [failed, setFailed] = useState(false)
-  const [series, setSeries] = useState<{ state: number; temp: number; prob: number }[]>([])
+  const [series, setSeries] = useState<Reading[]>([])
+  const [expanded, setExpanded] = useState(false)
   useEffect(() => {
     let live = true
     setFailed(false)
@@ -523,7 +577,37 @@ export function Detail({
         {states[row.state]}
         <strong>{formatTemp(row.temp)}</strong>
       </div>
+      {filter.hours > 0 && filter.hours * 60 > (info.intervalMinutes ?? 60) && (
+        <p className="windowNote">
+          Window · Highest priority state, minimum temperature and count, peak ice fraction
+        </p>
+      )}
+      {series.length > 0 && !(row.flags & 1) && (
+        <button className="meteoOpen primary" onClick={() => setExpanded(true)}>
+          Road meteogram <ArrowRight size={16} />
+        </button>
+      )}
+      {expanded && series.length > 0 && (
+        <Meteogram
+          id={row.id}
+          name={sectionName(row)}
+          run={info}
+          history={history}
+          series={series}
+          k={k}
+          hours={filter.hours}
+          zone={zone}
+          close={() => setExpanded(false)}
+          step={step}
+        />
+      )}
       <dl>
+        {filter.layer >= 3 && (
+          <>
+            <dt>{layers[filter.layer]}</dt>
+            <dd>{measure(row, filter.layer)}</dd>
+          </>
+        )}
         <dt>Ice probability</dt>
         <dd>{percent(row.prob)}</dd>
         <dt>Surface temperature</dt>

@@ -1264,3 +1264,310 @@ tbody tr:hover {
     font-size: 11px;
   }
 }
+.interval {
+  background: white;
+  border: 1px solid var(--border);
+  padding: 9px 7px;
+  border-radius: 7px;
+  font-size: 14px;
+  font-weight: 650;
+}
+.bubble {
+  white-space: nowrap;
+}
+.brief {
+  border-top: 1px solid var(--border);
+  margin-top: 12px;
+  padding-top: 12px;
+}
+.brief label,
+.brief .legend,
+.readout,
+.readout span,
+.tracekeys span,
+.axis,
+.mfoot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.brief label,
+.brief p,
+.windowNote {
+  font-size: 12px;
+  color: var(--muted);
+}
+.brief h3 {
+  line-height: 1.4;
+}
+.brief .link {
+  margin: 10px 0;
+}
+.district {
+  width: 100%;
+  text-align: left;
+  justify-content: start;
+  padding: 10px 4px;
+  border-top: 1px solid #e7ecf2;
+}
+.district span {
+  flex: 1;
+  min-width: 0;
+}
+.district b,
+.district small {
+  display: block;
+}
+.district small {
+  font-size: 12px;
+  margin-top: 4px;
+}
+.district i,
+.meteo i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex: none;
+}
+.meteoOpen {
+  width: 100%;
+  padding: 10px;
+  margin: 10px 0;
+}
+.meteo {
+  width: min(930px, 96vw);
+  border-radius: 15px;
+  font-variant-numeric: tabular-nums;
+}
+.mhead,
+.mfoot {
+  position: sticky;
+  z-index: 2;
+  background: white;
+  left: 0;
+  right: 0;
+}
+.mhead {
+  top: 0;
+  padding: 18px 24px 9px;
+  border-bottom: 1px solid var(--border);
+}
+.mhead .title {
+  margin-bottom: 3px;
+}
+.mhead small,
+.mfoot small,
+.tracekeys,
+.plot small,
+.axis {
+  font-size: 12px;
+  color: #475771;
+}
+.readout,
+.axis,
+.mfoot {
+  justify-content: space-between;
+}
+.readout {
+  margin-top: 12px;
+  flex-wrap: wrap;
+}
+.mhead input {
+  width: 100%;
+  accent-color: var(--blue);
+  margin: 7px 0 0;
+  cursor: pointer;
+}
+.plots {
+  margin: 12px 24px;
+  cursor: crosshair;
+}
+.plots section {
+  padding-top: 15px;
+}
+.plots svg {
+  display: block;
+  width: 100%;
+  height: 86px;
+  overflow: visible;
+}
+.plots .states {
+  height: 9px;
+  border-radius: 3px;
+  overflow: hidden;
+}
+.tracekeys {
+  display: flex;
+  gap: 4px 16px;
+  flex-wrap: wrap;
+  margin: 5px 0 10px;
+}
+.tracekeys b {
+  color: #16223c;
+}
+.plot {
+  position: relative;
+  background: #f8fafc;
+  border-block: 1px solid #dae2ef;
+}
+.plot small {
+  position: absolute;
+  right: 0;
+  padding: 0 3px;
+  background: #ffffffd9;
+  font-size: 10px;
+}
+.plot small:first-of-type {
+  top: 0;
+}
+.plot small:last-of-type {
+  bottom: 0;
+}
+.mfoot {
+  bottom: 0;
+  padding: 10px 24px;
+  border-top: 1px solid var(--border);
+}
+.mfoot button {
+  padding: 10px 15px;
+  white-space: nowrap;
+}
+@media (max-width: 1100px) {
+  .timeline {
+    gap: 9px;
+    padding-inline: 10px;
+  }
+  .transport {
+    gap: 6px;
+    padding-inline: 7px;
+  }
+  .date {
+    font-size: 12px;
+  }
+  .tab {
+    padding-inline: 7px;
+  }
+  header {
+    gap: 10px;
+  }
+}
+@media (max-width: 900px) {
+  .word:after {
+    display: none;
+  }
+  .tab {
+    gap: 5px;
+  }
+  .timeline .run b {
+    max-width: 125px;
+  }
+  .time .bubble {
+    font-size: 11px;
+  }
+}
+@media (max-width: 760px) {
+  .timeline {
+    grid-template-columns: minmax(0, 1fr) auto auto auto;
+    gap: 4px;
+  }
+  .time {
+    grid-column: 1/5;
+  }
+  .transport {
+    padding: 0;
+  }
+  .interval {
+    font-size: 12px;
+    padding: 7px 1px;
+  }
+  .timeline .run b {
+    max-width: 27vw;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .time .date {
+    font-size: 10px;
+  }
+  .mhead,
+  .mfoot {
+    padding: 12px;
+  }
+  .plots {
+    margin: 10px 12px;
+  }
+  .axis,
+  .mfoot small {
+    font-size: 10px;
+  }
+  .credit {
+    max-width: 88vw;
+    font-size: 10px;
+  }
+  .tab {
+    padding-inline: 4px;
+  }
+  header {
+    gap: 4px;
+  }
+  .readout {
+    font-size: 12px;
+  }
+}
+@media (max-width: 420px) {
+  .status {
+    font-size: 0;
+    gap: 0;
+  }
+  .status i {
+    width: 9px;
+    height: 9px;
+  }
+  .transport {
+    gap: 0;
+  }
+  .timeline {
+    padding-inline: 6px;
+  }
+  .timeline .run b {
+    max-width: 24vw;
+  }
+}
+.timeline .interval {
+  width: auto;
+  flex: none;
+}
+@media (max-width: 760px) {
+  .timeline .interval {
+    height: 33px;
+  }
+  .timeline .date {
+    max-width: 48%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .overview:has(.brief) {
+    max-height: 45dvh;
+  }
+}
+.signals section {
+  font-size: 13px;
+  margin-top: 12px;
+}
+.signals section div {
+  margin: 9px 0;
+  padding-left: 8px;
+  border-left: 2px solid #8ba4ea;
+}
+.signals button {
+  width: 100%;
+  padding: 9px;
+  font-size: 13px;
+}
+.brief .legend {
+  height: auto;
+  min-height: 26px;
+  flex-wrap: wrap;
+}

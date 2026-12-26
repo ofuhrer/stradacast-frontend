@@ -88,6 +88,7 @@ function style(): StyleSpecification {
       relief: { type: 'image', url: '/relief.jpg', coordinates: corners as [Pair, Pair, Pair, Pair] },
       context: { type: 'vector', url: 'pmtiles://' + location.origin + '/context.pmtiles' },
       roads: { type: 'vector', tiles: tiles(0), minzoom: 4, maxzoom: 14 },
+      areas: { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, tolerance: 0 },
       shields: { type: 'geojson', data: labels },
     },
     layers: [
@@ -145,6 +146,25 @@ function style(): StyleSpecification {
           'line-opacity': ['interpolate', ['linear'], ['zoom'], 9, 0, 11, 0.64],
           'line-width': ['interpolate', ['linear'], ['zoom'], 9, 0.5, 13, 1.6],
         },
+      },
+      {
+        id: 'area-fill',
+        type: 'fill',
+        source: 'areas',
+        paint: { 'fill-opacity': ['get', 'alpha'], 'fill-color': '#7990ae' },
+      },
+      {
+        id: 'area-border',
+        type: 'line',
+        source: 'areas',
+        paint: { 'line-color': '#ffffff', 'line-width': 1.7 },
+      },
+      {
+        id: 'area-active',
+        type: 'line',
+        source: 'areas',
+        filter: ['==', ['id'], -1],
+        paint: { 'line-color': '#172954', 'line-width': 3 },
       },
       ...['casing', 'route', 'hit'].map((id, i) => ({
         id,
@@ -231,6 +251,8 @@ export function MapView({
   zone,
   selected,
   onPick,
+  area,
+  onArea,
   hidden,
   demo,
   help,
@@ -240,6 +262,8 @@ export function MapView({
   scopeKey: string
   zone: string
   selected: Row | null
+  area?: number
+  onArea: (id: number) => void
   onPick: (i: number) => void
   hidden: boolean
   demo: boolean
@@ -252,6 +276,8 @@ export function MapView({
     [error, setError] = useState('')
   const pick = useRef(onPick)
   pick.current = onPick
+  const regionPick = useRef(onArea)
+  regionPick.current = onArea
   const last = useRef('')
   useEffect(() => {
     const m = new Map({
@@ -291,13 +317,18 @@ export function MapView({
     })
     m.on('load', () => setMap(m))
     m.on('mousemove', (e) => {
-      m.getCanvas().style.cursor = m.queryRenderedFeatures(e.point, { layers: ['hit', 'points'] }).length
+      m.getCanvas().style.cursor = m.queryRenderedFeatures(e.point, {
+        layers: ['hit', 'points', 'area-fill'],
+      }).length
         ? 'pointer'
         : ''
     })
     m.on('click', (e) => {
-      const f = m.queryRenderedFeatures(e.point, { layers: ['hit', 'points'] })[0]
-      if (f?.id != null) pick.current(+f.id)
+      const f = m.queryRenderedFeatures(e.point, { layers: ['hit', 'points', 'area-fill'] })[0]
+      if (f?.id != null) {
+        if (f.layer.id === 'area-fill') regionPick.current(+f.id)
+        else pick.current(+f.id)
+      }
       setOptions(false)
     })
     return () => {
@@ -336,10 +367,18 @@ export function MapView({
       ...palettes[layer].flatMap((s, i) => [i, s]),
       '#888',
     ] as unknown as ExpressionSpecification
+    const regional = !!snap.districts
+    for (const id of ['route', 'casing', 'hit', 'points'])
+      map.setLayoutProperty(id, 'visibility', regional ? 'none' : 'visible')
+    for (const id of ['area-fill', 'area-border', 'area-active'])
+      map.setLayoutProperty(id, 'visibility', regional ? 'visible' : 'none')
+    map.setPaintProperty('area-fill', 'fill-color', expr)
+    if (regional)
+      (map.getSource('areas') as import('maplibre-gl').GeoJSONSource).setData(snap.districts!.map)
     map.setPaintProperty('route', 'line-color', expr)
     map.setPaintProperty('points', 'circle-color', expr)
     map.setFilter('focus', ['==', 'code', zone])
-    ;(map.getSource('roads') as VectorTileSource).setTiles(tiles(snap.revision))
+    if (!regional) (map.getSource('roads') as VectorTileSource).setTiles(tiles(snap.revision))
     if (last.current !== scopeKey && snap.size) {
       const dense = snap.size > 10000
       map.setPaintProperty('casing', 'line-width', roadWidth(true, dense))
@@ -349,11 +388,18 @@ export function MapView({
     }
   }, [map, snap])
   useEffect(() => {
+    map?.setFilter('area-active', ['==', ['id'], area ?? -1])
+  }, [map, area])
+  useEffect(() => {
     if (!map) return
     for (const [i, ids] of [['relief'], ['boundaries'], ['towns', 'dots'], ['streets']].entries())
       for (const id of ids) map.setLayoutProperty(id, 'visibility', visible[i] ? 'visible' : 'none')
-    map.setLayoutProperty('shields', 'visibility', demo && visible[2] ? 'visible' : 'none')
-  }, [map, visible, demo])
+    map.setLayoutProperty(
+      'shields',
+      'visibility',
+      demo && !snap?.districts && visible[2] ? 'visible' : 'none',
+    )
+  }, [map, visible, demo, snap?.districts])
   useEffect(() => {
     if (!map || !selected) return
     const el = document.createElement('span')
@@ -405,7 +451,7 @@ export function MapView({
       </div>
       {error && <div className="toast">{error}</div>}
       <button className="credit" onClick={help}>
-        swisstopo · EU-DEM · MapLibre
+        {snap?.districts ? 'Regions © MeteoSwiss · ' : ''}swisstopo · EU-DEM · MapLibre
       </button>
     </div>
   )

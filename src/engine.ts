@@ -5,14 +5,15 @@ import type { Box, Filter, Pair, Info, Run, Snapshot } from './model'
 
 const mercX = (x: number) => (180 + x) / 360
 const mercY = (y: number) => (1 - Math.asinh(Math.tan((y * Math.PI) / 180)) / Math.PI) / 2
-const severity = [-1, 0, 1, 2, 4, 6, 7, 5, 9, 8]
+import { cuts } from './model'
+import { metric, windowAt, reduceFrames, severity } from './products'
 const temperatures = [-5, 0, 2, 5]
 const probabilities = new Float32Array([0.1, 0.3, 0.5, 0.8])
 function classify(f: Frame, i: number, layer: number) {
   if (layer === 0) return f.state[i]
-  const v = layer === 1 ? f.temp[i] : f.prob[i]
+  const v = metric(f, i, layer)
   if (!Number.isFinite(v)) return 0
-  const limits = layer === 1 ? temperatures : probabilities
+  const limits = layer === 1 ? temperatures : layer >= 11 ? cuts[layer - 11] : probabilities
   for (let j = 0; j < limits.length; j++) if (v < limits[j]) return j + 1
   return 5
 }
@@ -21,9 +22,12 @@ export class Engine {
   src!: Source
   index!: Flatbush
   revision = 0
+  private canton = ''
   active!: Uint8Array
   ids!: Uint32Array
   current!: Frame
+  layer = 0
+  private range?: { first: number; last: number; data: Frame }
 
   ranked!: Float64Array
   private cache = new Map<number, Frame>()
@@ -57,13 +61,17 @@ export class Engine {
     }
     this.revision++
     this.src = src
+    this.range = undefined
     this.cache.clear()
     this.cache.set(first, firstFrame)
+    const zones = Array.from(new Set(n.zone), (z) => zoneCodes[z]).sort()
+    const known = src.run.cantons?.length ? src.run.cantons : zones.filter((z) => z !== '–')
+    this.canton = known.length === 1 ? known[0] : ''
     return {
       ...src.run,
       size: n.size,
       layers: src.layers,
-      zones: Array.from(new Set(n.zone), (z) => zoneCodes[z]).sort(),
+      zones,
     }
   }
   private async getFrame(k: number) {
@@ -72,7 +80,15 @@ export class Engine {
     if (!f) {
       f = await source.frame(k)
       if (this.src !== source) throw Error('Source changed')
-      if (this.cache.size >= 3) this.cache.delete(this.cache.keys().next().value!)
+      const size =
+        f.state.byteLength +
+        f.temp.byteLength +
+        f.prob.byteLength +
+        f.count.byteLength +
+        (f.flags?.byteLength ?? 0) +
+        Object.values(f.extra ?? {}).reduce((s, v) => s + v.byteLength, 0)
+      const capacity = Math.max(1, Math.min(48, Math.floor(64000000 / size)))
+      while (this.cache.size >= capacity) this.cache.delete(this.cache.keys().next().value!)
       this.cache.set(k, f)
     }
     return f
@@ -98,13 +114,20 @@ export class Engine {
       temp: f.temp[id],
       prob: f.prob[id],
       count: f.count[id],
+      metric: metric(f, id, this.layer),
       bin: this.active[id] - 1,
     }
   }
   async select(filter: Filter): Promise<Snapshot> {
     const { index: k, layer, zone, only, roads, sort } = filter,
       n = this.src.net
-    const f = await this.getFrame(k)
+    const { first, last } = windowAt(this.src.run, k, filter.hours)
+    const f =
+      this.range?.first === first && this.range.last === last
+        ? this.range.data
+        : await reduceFrames(first, last, (j) => this.getFrame(j))
+    this.range = { first, last, data: f }
+    this.layer = layer
     this.current = f
     const counts = Array(10).fill(0),
       lengths = Array(10).fill(0),
@@ -173,6 +196,17 @@ export class Engine {
     const priority = [...candidates.values()].sort((a, b) => rank[b] - rank[a]).map(this.row)
     const points = lengths.every((v) => !v) || n.length.includes(0)
     return {
+      districts: filter.regional
+        ? (await import('./districts')).summarize(
+            n,
+            this.ids,
+            active,
+            points,
+            layer,
+            filter.combine,
+            zone || this.canton,
+          )
+        : undefined,
       revision: ++this.revision,
       bounds,
       counts: points ? counts : lengths,
@@ -217,10 +251,53 @@ export class Engine {
     if (!this.active[id]) return null
     return this.row(id)
   }
+  async hazards(revision: number, codes: number[], points: boolean, comparison?: Run) {
+    const src = this.src,
+      range = this.range!,
+      ids = this.ids
+    if (this.revision !== revision) throw Error('Window changed')
+    const times = src.run.times.slice(range.first, range.last + 1)
+    if (
+      comparison &&
+      (!src.base ||
+        !comparison.networkVersion ||
+        comparison.network !== src.run.network ||
+        comparison.networkVersion !== src.run.networkVersion)
+    )
+      throw Error('Incompatible network')
+    const peer = comparison ? await arrowSource(comparison, src.base!, src) : undefined
+    const steps = times.map((t, i) =>
+      peer ? peer.run.times.findIndex((v) => Date.parse(v) === Date.parse(t)) : range.first + i,
+    )
+    if (steps.some((k) => k < 0)) throw Error('Missing comparison times')
+    const { signals } = await import('./districts')
+    return signals(
+      src.net,
+      ids,
+      points,
+      codes,
+      steps,
+      peer ? peer.frame : (k) => this.getFrame(k),
+      () => this.revision !== revision,
+    )
+  }
+  async history(id: number, run: Run) {
+    const src = this.src
+    if (
+      !src.base ||
+      !run.analysis ||
+      run.network !== src.run.network ||
+      !run.networkVersion ||
+      run.networkVersion !== src.run.networkVersion
+    )
+      return []
+    const past = await arrowSource(run, src.base, src)
+    return past.series?.(id) ?? []
+  }
   async series(id: number) {
     if (this.src.series) return this.src.series(id)
     const src = this.src,
-      result = []
+      result: import('./products').Reading[] = []
     for (let k = 0; k < src.run.times.length && src === this.src; k++) {
       const f = this.cache.get(k) ?? (await src.frame(k))
       result.push({ temp: f.temp[id], state: f.state[id], prob: f.prob[id] })

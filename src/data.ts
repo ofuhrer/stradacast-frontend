@@ -1,3 +1,4 @@
+import { mapKeys, extraLayers, reading, type Reading } from './products'
 import type { Run, Pair } from './model'
 import { checkRun, cantons } from './model'
 export type Frame = {
@@ -5,6 +6,7 @@ export type Frame = {
   temp: Float32Array
   prob: Float32Array
   count: Uint16Array
+  extra?: Record<string, Float32Array>
   flags?: Uint8Array
 }
 type Label = { get: (i: number) => string }
@@ -28,7 +30,7 @@ export type Source = {
   net: Network
   frame: (t: number) => Promise<Frame>
   layers: number[]
-  series?: (i: number) => Promise<{ state: number; temp: number; prob: number }[]>
+  series?: (i: number) => Promise<Reading[]>
   base?: string
 }
 export function blank(n: number): Frame {
@@ -249,13 +251,15 @@ export async function arrowSource(run: Run, base: string, previous?: Source): Pr
     net,
     run,
     base,
-    layers: [0, 1, 2],
+    layers: [0, 1, 2, ...extraLayers(run)],
     series: async (i) => {
       if (!run.strips || !run.blockSize) return []
       const a = await table(run.strips[Math.floor(i / run.blockSize)])
       if (a.schema.metadata.get('run') !== run.id) throw Error('Forecast series mismatch')
       const start = (i % run.blockSize) * run.times.length
       return run.times.map((_, k) => ({
+        extra: reading(run.products ?? [], (key) => a.getChild(key)!.get(start + k)),
+        count: a.getChild('count')?.get(start + k),
         state: a.getChild('state')!.get(start + k),
         temp: a.getChild('temp')!.get(start + k),
         prob: a.getChild('prob')!.get(start + k),
@@ -272,6 +276,9 @@ export async function arrowSource(run: Run, base: string, previous?: Source): Pr
         throw Error('Forecast and network metadata disagree.')
       const col = (key: string) => a.getChild(key)!.toArray()
       return {
+        extra: Object.fromEntries(
+          (run.products ?? []).filter((key) => mapKeys.includes(key)).map((key) => [key, col(key)]),
+        ),
         state: col('state'),
         temp: col('temp'),
         prob: col('prob'),

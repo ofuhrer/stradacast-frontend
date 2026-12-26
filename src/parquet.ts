@@ -8,6 +8,7 @@ import {
 } from 'hyparquet'
 import { compressors } from 'hyparquet-compressors'
 import { checkRun, type Pair, type Run } from './model'
+import { mapKeys, extraLayers, reading } from './products'
 import { blank, zoneCodes, type Network, type Source } from './data'
 
 // GeoParquet WKB. Read doubles from each byte view, without GeoJSON serialization.
@@ -149,14 +150,18 @@ export async function parquet(fileBlob: File): Promise<Source> {
   const metrics = ['state', 'temperature', 'iceProbability']
   const keys = metrics.filter((k) => fields.has(k))
   if (fields.has('count')) keys.push('count')
+  const extra = run.products ?? [],
+    spatial = extra.filter((key) => mapKeys.includes(key))
+  for (const key of extra) if (!fields.has(key)) throw Error('Missing ' + key)
   // Time 0 uses unsuffixed columns. Fetch later columns lazily, from the same file.
   const column = (k: string, t: number) => (t ? k + '_' + t : k)
   for (let t = 1; t < run.times.length; t++)
-    for (const k of keys) if (!fields.has(column(k, t))) throw Error('Missing ' + column(k, t))
+    for (const k of [...keys, ...extra])
+      if (!fields.has(column(k, t))) throw Error('Missing ' + column(k, t))
   return {
     net,
     run,
-    layers: keys.filter((k) => k !== 'count').map((k) => metrics.indexOf(k)),
+    layers: [...keys.filter((k) => k !== 'count').map((k) => metrics.indexOf(k)), ...extraLayers(run)],
     series: async (i) => {
       if (net.flags[i] & 1) return []
       const result = []
@@ -164,7 +169,7 @@ export async function parquet(fileBlob: File): Promise<Source> {
       // of simultaneous columns for long, subhourly runs.
       for (let start = 0; start < run.times.length; start += 8) {
         const steps = run.times.slice(start, start + 8).map((_, j) => start + j)
-        const columns = steps.flatMap((t) => keys.map((k) => column(k, t)))
+        const columns = steps.flatMap((t) => [...keys, ...extra].map((k) => column(k, t)))
         const [row] = await parquetReadObjects({
           file,
           metadata,
@@ -179,16 +184,24 @@ export async function parquet(fileBlob: File): Promise<Source> {
           const prob = Number(row[column('iceProbability', t)] ?? NaN)
           if (!Number.isInteger(state) || state < 0 || state > 9 || prob > 1 || prob < 0)
             throw Error('Invalid time series')
-          result.push({ state, temp, prob })
+          result.push({
+            state,
+            temp,
+            prob,
+            count: Number(row[column('count', t)] ?? 0),
+            extra: reading(extra, (key) => row[column(key, t)]),
+          })
         }
       }
       return result
     },
     frame: async (t) => {
       const f = blank(size),
-        cols = keys.map((k) => column(k, t))
+        projected = [...keys, ...spatial],
+        cols = projected.map((k) => column(k, t))
+      f.extra = Object.fromEntries(spatial.map((key) => [key, new Float32Array(size).fill(NaN)]))
       await readColumns(cols, ({ columnName, columnData, rowStart }) => {
-        const key = keys[cols.indexOf(columnName)]
+        const key = projected[cols.indexOf(columnName)]
         for (let j = 0; j < columnData.length; j++) {
           const i = rowStart + j
           if (net.flags[i] & 1 || columnData[j] == null) continue
@@ -202,7 +215,8 @@ export async function parquet(fileBlob: File): Promise<Source> {
           if (key === 'state') f.state[i] = v
           else if (key === 'temperature') f.temp[i] = v
           else if (key === 'count') f.count[i] = v
-          else f.prob[i] = v
+          else if (key === 'iceProbability') f.prob[i] = v
+          else f.extra![key][i] = v
         }
       })
       return f

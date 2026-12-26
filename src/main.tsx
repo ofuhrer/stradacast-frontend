@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useEffectEvent } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   Map as MapIcon,
+  Shapes,
   List,
   FolderOpen,
   CircleHelp,
@@ -15,10 +16,21 @@ import './style.css'
 import { MapView } from './MapView'
 import { engine } from './client'
 import { demoRuns } from './data'
+import { subhourly } from './products'
 import { Timeline } from './Timeline'
 import { Overview, Detail, Dialog, Finder, RoadsTable, ScopeDialog } from './Panels'
 import { checkRun, shortDate, type Run, type Snapshot, type Filter, type Row, type Info } from './model'
-const initial: Filter = { layer: 0, only: -1, zone: '', roads: [], index: 0, sort: 'priority' }
+const initial: Filter = {
+  hours: 1,
+  regional: false,
+  combine: true,
+  layer: 0,
+  only: -1,
+  zone: '',
+  roads: [],
+  index: 0,
+  sort: 'priority',
+}
 type Catalog = { url: string; runs: Run[]; file?: File }
 const demo: Catalog = { url: '', runs: demoRuns }
 async function catalog(url: string): Promise<Catalog> {
@@ -40,6 +52,7 @@ function App() {
   const [source, setSource] = useState<Catalog>(demo),
     [info, setInfo] = useState<Info>(),
     [snap, setSnap] = useState<Snapshot>()
+  const [area, setArea] = useState<number>()
   const [filter, setFilter] = useState(initial),
     [playing, setPlaying] = useState(false),
     [busy, setBusy] = useState(false)
@@ -66,15 +79,25 @@ function App() {
     setError('')
     try {
       const c = await next
-      const start = c === demo ? 6 : 0
+      const sameTime =
+        keep && info && !info.analysis && run && !run.analysis
+          ? run.times.findIndex((t) => Date.parse(t) === Date.parse(info.times[filter.index]))
+          : -1
+      const start = sameTime >= 0 ? sameTime : c === demo ? 6 : 0
       const meta = await engine.load(run ?? c.runs[0], c.file ?? null, c.url, start)
       const f = {
         ...initial,
         ...(keep ? filter : {}),
         index: meta.analysis ? meta.times.length - 1 : start,
       }
-      if (!meta.layers.includes(f.layer)) f.layer = 0
+      if (subhourly(meta) && f.hours === 1 && (!keep || !info || !subhourly(info))) f.hours = 0
+      if (!subhourly(meta) && !f.hours) f.hours = 1
+      if (!meta.layers.includes(f.layer)) {
+        f.layer = 0
+        f.only = -1
+      }
       const s = await engine.select(f)
+      setArea(undefined)
       setSource(c.file ? { ...c, runs: [meta] } : c)
       setInfo(meta)
       setFilter(f)
@@ -153,6 +176,7 @@ function App() {
   }
   async function pick(id: number) {
     setPlaying(false)
+    if (filter.regional) await patch({ regional: false })
     setRow(await engine.detail(id))
     setCollapsed(false)
     setTable(false)
@@ -184,18 +208,23 @@ function App() {
           StradaCast
         </div>
         <nav>
-          {['Map', 'Table'].map((s, i) => (
+          {['Map', 'Regions', 'Table'].map((s, i) => (
             <button
               key={s}
+              disabled={busy}
               aria-label={s}
-              className={table === !!i ? 'tab selected' : 'tab'}
+              className={(table ? 2 : filter.regional ? 1 : 0) === i ? 'tab selected' : 'tab'}
               onClick={() => {
-                setTable(!!i)
+                setTable(i === 2)
+                if (i !== 2 && filter.regional !== (i === 1)) {
+                  setArea(undefined)
+                  void patch({ regional: i === 1 })
+                }
                 setRow(null)
               }}
             >
-              {i ? <List /> : <MapIcon />}
-              <span>{s}</span>
+              {i === 2 ? <List /> : i === 1 ? <Shapes /> : <MapIcon />}
+              <span>{i === 0 ? 'Roads' : s}</span>
             </button>
           ))}
         </nav>
@@ -225,6 +254,11 @@ function App() {
           zone={filter.zone}
           selected={row}
           onPick={pick}
+          area={area}
+          onArea={(id) => {
+            setArea(id)
+            setCollapsed(false)
+          }}
           hidden={table}
           demo={isDemo}
           help={() => open('help')}
@@ -242,10 +276,18 @@ function App() {
               />
             ) : (
               <>
-                <Finder snap={snap} pick={pick} />
+                {!filter.regional && <Finder snap={snap} pick={pick} />}
                 {row ? (
                   <Detail
                     row={row}
+                    filter={filter}
+                    history={source.runs.find(
+                      (r) =>
+                        !info.analysis &&
+                        r.analysis &&
+                        r.network === info.network &&
+                        r.networkVersion === info.networkVersion,
+                    )}
                     info={info}
                     zone={zone}
                     k={filter.index}
@@ -262,6 +304,10 @@ function App() {
                   </button>
                 ) : (
                   <Overview
+                    zone={zone}
+                    runs={source.runs}
+                    area={area}
+                    setArea={setArea}
                     pick={pick}
                     snap={snap}
                     info={info}
@@ -275,6 +321,9 @@ function App() {
               </>
             )}
             <Timeline
+              busy={busy}
+              hours={filter.hours}
+              setHours={(hours) => patch({ hours })}
               run={info}
               runs={source.runs}
               choose={(r) => {
@@ -388,6 +437,39 @@ function App() {
               </p>
             </>
           )}
+          <h3>Physical products</h3>
+          <p>
+            Wet and subzero means at least 0.1 mm of liquid water with pavement below 0 °C in the same
+            trajectory. Process layers show what happened during the preceding interval. Freezing rain
+            contact is a model diagnostic. It does not identify the atmospheric temperature profile.
+          </p>
+          <p>
+            Temperature spread is surface P90 minus P10. Snow is water equivalent. Probabilities are
+            uncalibrated fractions. A control run varies physical assumptions under one weather member.
+            The regional timing panel weights each segment by its own fraction at each time and reports
+            the peak over time.
+          </p>
+          <h3>Time windows and regions</h3>
+          <p>
+            The slider selects the first forecast endpoint or last analysis endpoint. Windows use elapsed
+            hours. A partial window ends at a data boundary or contains a gap. State uses the highest
+            display priority across the window. Temperature uses the minimum. Other layers use the
+            maximum, including peak instantaneous probability.
+          </p>
+          <p>
+            Regions show the most extensive winter class where present, otherwise the most common valid
+            class. Lengths refer to selected roads. Neighbours merge when the class and its share of the
+            selection match within bands below 10%, 10–50% or at least 50%. Missing coverage stays
+            separate. These are experimental model estimates.
+          </p>
+          <p>
+            Warning-region geometry and names ©{' '}
+            <a href="https://www.meteoswiss.admin.ch/services-and-publications/applications/hazards.html">
+              MeteoSwiss
+            </a>
+            . Map boundaries are approximate. Single-canton views clip the display to the canton. Colour
+            intensity shows the fraction of selected roads in that class.
+          </p>
           <h3>Reading the map</h3>
           <p>
             Use the area selector for cantons or individual roads. Click a legend row to isolate a class.

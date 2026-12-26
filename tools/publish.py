@@ -20,6 +20,8 @@ import shapely as sh
 import zarr
 from pyproj import Transformer
 
+from products import ANALYSIS, MAP, forecast_products, history_products
+
 ROOT = Path(__file__).resolve().parents[1]
 ZONES = "ZH BE LU UR SZ OW NW GL ZG FR SO BS BL SH AR AI SG GR AG TG TI VD VS NE GE JU LI".split()
 
@@ -232,7 +234,7 @@ def analysis_input(args):
     )
 
     def populate(buf):
-        for name in ("temp", "prob"):
+        for name in ("temp", "prob", *ANALYSIS):
             buf[name][:] = np.nan
         for k, (path, valid) in enumerate(zip(paths, times, strict=True)):
             saved = AnalysisState(path)
@@ -248,7 +250,11 @@ def analysis_input(args):
                     .rename(physical="member")
                     .expand_dims(time=[0], axis=-1)
                 )
-                result = classify(road, ~mask[a], frozenset(["state"]))
+                result = classify(road, ~mask[a], frozenset(["state", "conditions"]))
+                for name, value in history_products(
+                    road, result.conditions.values
+                ).items():
+                    buf[name][k, a] = value[:, 0]
                 values = reduce_ensemble(
                     result.state.values, road.surface_temperature.values
                 )
@@ -357,6 +363,7 @@ def standalone(file, geometry_file, meta, buf, flags):
                         ("temp", "temperature"),
                         ("prob", "iceProbability"),
                         ("count", "count"),
+                        *((key, key) for key in meta["products"]),
                     ]:
                         cols[out + (f"_{i}" if i else "")] = pa.array(
                             frame[key][a : a + len(b)], from_pandas=True
@@ -387,9 +394,12 @@ def publish(args):
     if args.analysis:
         folder, network, m, t, mask, flags, populate = analysis_input(args)
         stat = "Mean"
+        products = ANALYSIS
     else:
         root, m, folder, network = pin(args.run, args.network)
         t, read, stat = arrays(root, m, args.scenario)
+        extra = forecast_products(root, m, args.scenario)
+        products = tuple(extra)
         q = zarr.open_group(root / "quality", mode="r")
         mask = q["supported"][:] == 0
         flags = (
@@ -409,6 +419,8 @@ def publish(args):
             for start in range(0, m["samples"], args.block):
                 a = slice(start, min(m["samples"], start + args.block))
                 state, temp, prob, count = read(a)
+                for name, field in extra.items():
+                    buf[name][:, a] = np.where(mask[a, None], np.nan, field[a]).T
                 invalid = (count == 0) | mask[a, None]
                 buf["state"][:, a] = np.where(invalid, 0, state).T
                 buf["temp"][:, a] = np.where(mask[a, None], np.nan, temp).T
@@ -433,7 +445,8 @@ def publish(args):
     )
     uid = hashlib.sha256(
         (
-            m["id"]
+            "viewer-products-1"
+            + m["id"]
             + m["checksums_digest"]
             + geo_hash.hexdigest()
             + model
@@ -460,17 +473,33 @@ def publish(args):
         statistic=stat + " surface temperature · " + args.scenario,
         trajectoryCount=m["road_trajectories"],
         times=valid,
+        productSchema=1,
+        cantons=network.get("selection", {}).get("cantons") or [],
+        products=list(products),
+        intervalMinutes=60 if args.analysis else m["time_axis"]["interval_minutes"],
     )
+    if (
+        not args.analysis
+        and m.get("expected_members") == [0]
+        and m.get("provenance", {}).get("input_kind") != "labelled"
+    ):
+        entry["mode"] = "light"
     with tempfile.TemporaryDirectory(dir=dest) as tmp:
         # Scatter bounded spatial reads into time-major files without materializing a national ensemble.
         dtype = np.dtype(
             [("state", "u1"), ("temp", "<f4"), ("prob", "<f4"), ("count", "<u2")]
+            + [(name, "<f4") for name in products]
         )
         buf = np.memmap(Path(tmp) / "frames", dtype=dtype, mode="w+", shape=(len(t), n))
         populate(buf)
         for k, time in enumerate(valid):
             data = pa.table(
-                {key: buf[key][k] for key in dtype.names} | {"flags": flags}
+                {
+                    key: buf[key][k]
+                    for key in dtype.names
+                    if key not in products or key in MAP
+                }
+                | {"flags": flags}
             )
             frame = dest / f"{uid}-{k}.arrow.bin"
             write_table(
@@ -484,7 +513,10 @@ def publish(args):
             strip = dest / f"{uid}-s{a // strip_size}.arrow.bin"
             block = buf[:, a : a + strip_size].T
             data = pa.table(
-                {key: block[key].reshape(-1) for key in ["temp", "prob", "state"]}
+                {
+                    key: block[key].reshape(-1)
+                    for key in ["temp", "prob", "state", "count", *products]
+                }
             )
             write_table(strip, data.replace_schema_metadata({"run": uid}))
             strips.append(strip.name)

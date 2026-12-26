@@ -23,6 +23,21 @@ Open [the map](http://127.0.0.1:5178/). The initial scene uses 4,325 illustrativ
 
 [Open the bundled 2.0 catalogue](http://127.0.0.1:5178/?feed=/continuous/catalog.json) to inspect a different example. This is an actual synthetic model run using the StradaCast continuous tutorial. A deterministic input stands in for KENDA. It contains three analysis checkpoints and ICON-CH1-EPS and ICON-CH2-EPS forks at hours one and three. The middle hour has no forecast. A separate [eight-step offline example](http://127.0.0.1:5178/?feed=/sample-feed/catalog.json) is available [as GeoParquet](public/sample-feed/offline.parquet).
 
+## Windows, regions and road meteograms
+
+**Roads** and **Regions** share the time slider, metric and road selection. Select 1, 3, 6, 12 or 24 hours anywhere in a run. Subhourly runs also offer individual endpoints. Forecast windows start at the selected endpoint and exclude the endpoint one window later. Analysis windows end at the selected endpoint and look backwards. A day is 24 elapsed hours. Labels show the first and last included times. Gaps or truncated windows are marked partial.
+
+Each road shows its highest priority state, minimum surface temperature, minimum trajectory count and peak values for probabilities, stores and simultaneous P90 minus P10 spread. A peak probability describes one endpoint. It does not estimate the probability of ever exceeding a threshold during the window. Missing inputs propagate separately for each field.
+
+**Regions** uses the 159 METEO_REGION_ID areas from the public [MeteoSwiss hazards map](https://www.meteoswiss.admin.ch/services-and-publications/applications/hazards.html). The colours are experimental StradaCast estimates, independent of official warnings. The offline TopoJSON contains shared borders and versions clipped to individual cantons. To rebuild, run `python tools/regions.py` with Shapely and the npm dependencies installed. This uses public boundary coordinates and English names from the December 2026 map assets and swisstopo canton boundaries. The source asset URLs can change. Rounded borders and assignment by segment midpoint or middle vertex are approximate. Use short segments near borders.
+
+- The state colour shows the most extensive winter class present, otherwise the most extensive known state. Other layers show the most extensive valid bin. Shares use the selected road length including missing coverage, or sample counts for points.
+- **Merge** joins neighbours sharing a boundary when both the class and affected share band match. The bands are below 10%, 10% to below 50%, and at least 50%. Unknown areas stay separate. Select an area for its component regions and full breakdown.
+- **Compare hazard timing** sums road length times trajectory fraction independently at each endpoint. It reports peak expected extent, first occurrence, positive endpoints and elevation range at peak when available. The comparison uses compatible runs with matching network, mode and valid times. Each process is evaluated independently and extents can overlap.
+- **Inspect a road** opens a representative road in the displayed class. **Road meteogram** shows available temperature quantiles, pavement layers, stores, precipitation, energy fluxes and process probabilities at native times. Compatible earlier analysis history is attached from the catalogue. Standalone files show the data in that file.
+
+Optional metadata `productSchema` set to 1 and `products` declare additional numeric columns. See [the field list](src/products.ts) and [native mappings](tools/products.py). GeoParquet uses the same time suffixes as the base fields. Arrow histories carry the full set while frames carry only map and briefing products. Legacy files remain usable. Light runs sample physical uncertainty under one weather trajectory. Their fractions do not represent spread across weather ensemble members.
+
 ## Export and workflow integration
 
 [System architecture](https://github.com/ofuhrer/stradacast/blob/main/docs/guide/system.md) · [Core](https://github.com/ofuhrer/stradacast) · [Optional workflow](https://github.com/ofuhrer/stradacast-workflow)
@@ -67,7 +82,7 @@ A POSIX file lock serializes atomic catalogue replacement after all frames are w
 ## Data paths
 
 - **Standalone GeoParquet** uses Hyparquet in a worker to read WKB geometry, metadata and selected time columns directly from the browser File. No upload occurs. The sample history reads only its intersecting row group. [Example](public/example.parquet) and [generator](tools/example.py).
-- **Workflow** uses dictionary-encoded, gzip-compressed Arrow IPC geometry, one frame per valid time and separate blocks of 1,024 sample histories. The geometry and spatial index are reused across compatible runs. The client caches three frames. The publisher processes bounded blocks and uses disk-backed temporary storage of approximately 11 bytes per sample per time plus output files. Histories trade extra disk space for fast inspection.
+- **Workflow** uses dictionary-encoded, gzip-compressed Arrow IPC geometry, one frame per valid time and separate blocks of 1,024 sample histories. The geometry and spatial index are reused across compatible runs. The frame cache targets 64 MB of typed arrays, retaining between one and 48 frames in addition to active results and in-flight requests. The publisher processes bounded blocks and uses disk-backed temporary storage of approximately 11 base bytes plus four bytes per optional product per sample per time, alongside output files. Histories trade extra disk space for fast inspection.
 - **Rendering** uses a Flatbush spatial index and generates MVT vector tiles on demand for MapLibre GL JS. Dense tiles above 16,000 candidate samples coalesce nearby samples by display-state priority. Zoom to inspect individual samples. Statistics and the paged table always use unreduced data. The local PMTiles basemap contains Swiss boundaries, settlements, rivers, lakes and contextual roads. The terrain image fades at high zoom.
 - **Small GeoJSON** supports ad hoc interchange. The reader caps files at 50 MB and 8 million sample-times. [Example](public/example.geojson).
 
@@ -101,7 +116,7 @@ sh tests/offline.sh /path/to/built/stradacast
 
 The Playwright suite uses local Chrome. The optional offline integration test copies tutorial inputs into a temporary folder and compares native summaries with full-member reduction. The source tree and release workflow remain independent.
 
-A local smoke measurement used 1,877,618 synthetic line segments, 10,000 route IDs, two time columns and randomly distributed values. In a warm Chrome session, selecting the 78 MiB GeoParquet file through Playwright took about 7.1 seconds to the new overview and 0.49 seconds to the second overview. The local Arrow catalogue took 0.74 and 0.21 seconds respectively. These single-run timings include file selection or catalogue fetch and UI updates, exclude final tile rendering and do not establish operational throughput. A live national 2.0 run, real KENDA forcing, remote latency and constrained field devices remain unverified.
+A local smoke measurement used 1,877,618 synthetic line segments, 10,000 route IDs, two time columns and randomly distributed values. In a warm Chrome session, selecting the 78 MiB GeoParquet file through Playwright took about 7.1 seconds to the new overview and 0.49 seconds to the second overview. The local Arrow catalogue took 0.74 and 0.21 seconds respectively. These single-run timings include file selection or catalogue fetch and UI updates, exclude final tile rendering and do not establish operational throughput. A live national 2.0 run, remote latency and constrained field devices remain unverified.
 
 ## Sources
 
