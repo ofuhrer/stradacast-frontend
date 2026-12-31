@@ -98,6 +98,20 @@ export type Run = {
   network: string
   frames?: string[]
   trajectoryCount?: number
+  provenance?: {
+    schema: 1 | 2
+    sampling?: 'rotating-4-v1'
+    drawsPerMember?: number
+    weatherByDraw?: number[][]
+    engine: string
+    packageVersion?: string
+    buildId?: string
+    observationMode?: 'off' | 'measured' | 'nearby' | 'both'
+    nativeId: string
+    weatherCount: number
+    physicalCount: number
+    initialization: string
+  }
   mode?: 'light' | 'full'
   cantons?: string[]
   analysis?: boolean
@@ -164,6 +178,35 @@ export const shortDate = (s: string, zone: string, year = false) =>
     .replace(',', '')
 export const hour = (s: string, zone = 'UTC') =>
   new Date(s).toLocaleTimeString('en-GB', { timeZone: zone, hour: '2-digit', minute: '2-digit' })
+function validSampling(r: Run, p: NonNullable<Run['provenance']>) {
+  if (p.schema === 1)
+    return p.sampling === undefined && p.weatherCount * p.physicalCount === r.trajectoryCount
+  if (
+    p.schema !== 2 ||
+    p.sampling !== 'rotating-4-v1' ||
+    r.analysis ||
+    p.weatherCount !== 21 ||
+    p.physicalCount !== 16 ||
+    p.drawsPerMember !== 4 ||
+    r.trajectoryCount !== 84 ||
+    !Array.isArray(p.weatherByDraw) ||
+    p.weatherByDraw.length !== 16
+  )
+    return false
+  const order = [0, 5, 3, 6, 1, 4, 2, 7]
+  return p.weatherByDraw.every((group, draw) => {
+    const first = order.indexOf(Math.min(draw, 15 - draw))
+    const expected = Array.from({ length: 21 }, (_, i) => i).filter(
+      (m) => m % 8 === first || (m + 2) % 8 === first,
+    )
+    return (
+      Array.isArray(group) &&
+      group.length === expected.length &&
+      group.every((m, i) => m === expected[i])
+    )
+  })
+}
+
 export function checkRun(r: Run) {
   checkProducts(r)
   const iso = (s: string) =>
@@ -177,4 +220,16 @@ export function checkRun(r: Run) {
     r.times.some((v, i) => !iso(v) || (i && Date.parse(v) <= Date.parse(r.times[i - 1])))
   )
     throw Error('Provide a model, source, network, cycle and increasing ISO dates with time zones.')
+  const p = r.provenance
+  if (
+    p !== undefined &&
+    (!p ||
+      !validSampling(r, p) ||
+      ![p.engine, p.initialization, p.nativeId].every((v) => typeof v === 'string' && v.trim()) ||
+      ![p.weatherCount, p.physicalCount].every((v) => Number.isSafeInteger(v) && v > 0) ||
+      (p.observationMode !== undefined &&
+        !['off', 'measured', 'nearby', 'both'].includes(p.observationMode)) ||
+      (p.packageVersion != null && typeof p.packageVersion !== 'string'))
+  )
+    throw Error('Unsupported or inconsistent forecast provenance.')
 }

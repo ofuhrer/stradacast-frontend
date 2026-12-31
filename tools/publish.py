@@ -1,4 +1,4 @@
-"""Publish a pinned StradaCast 2.0 result as static, compressed Arrow IPC files."""
+"""Publish a pinned StradaCast 2.3 result as static, compressed Arrow IPC files."""
 
 import argparse
 import contextlib
@@ -8,6 +8,7 @@ import hashlib
 import json
 import os
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -210,6 +211,8 @@ def analysis_input(args):
     points = gp.read_parquet(folder / "samples.parquet")
     paths = [*args.earlier, args.run]
     meta = [json.loads((path / "analysis.json").read_text()) for path in paths]
+    if len({m["design"] for m in meta}) != 1:
+        raise ValueError("Cannot mix analysis designs")
     times = [datetime.fromisoformat(m["valid"]) for m in meta]
     if any((b - a).total_seconds() != 3600 for a, b in zip(times, times[1:])):
         raise ValueError("Supply consecutive hourly checkpoints, oldest first")
@@ -230,6 +233,8 @@ def analysis_input(args):
         network_version=network["version"],
         samples=len(points),
         source=args.source,
+        analysis_design=meta[0]["design"],
+        epoch=meta[0]["epoch"],
         road_trajectories=len(meta[-1]["physical"]),
     )
 
@@ -390,6 +395,80 @@ def catalogue(dest, entry):
         os.replace(tmp, file)
 
 
+def provenance(m, analysis):
+    """Copy a path-free allowlist. Never expose native manifests or settings."""
+    if analysis:
+        return dict(
+            schema=1,
+            engine=m["analysis_design"],
+            epoch=m["epoch"],
+            physicalCount=m["road_trajectories"],
+            weatherCount=1,
+            initialization="analysis",
+            nativeId=m["id"],
+        )
+    p = m["provenance"]
+    contract = m["restart_contract"]
+    physical = len(m["physical_draws"]) or 1
+    weather = len(m["expected_members"])
+    sampling = contract["physics"].get("sampling")
+    layout = {}
+    if sampling == "rotating-4-v1":
+        # The standalone exporter can validate the layout without a model install.
+        pairs = [(0, 3), (5, 6), (3, 1), (6, 4), (1, 2), (4, 7), (2, 0), (7, 5)]
+        groups = [[] for _ in range(16)]
+        for member in range(21):
+            for draw in pairs[member % 8]:
+                groups[draw].append(member)
+                groups[15 - draw].append(member)
+        if (
+            m["model"] != "ch2"
+            or m["expected_members"] != list(range(21))
+            or physical != 16
+            or p.get("weather_by_draw") != groups
+            or p.get("draws_per_member") != 4
+            or p.get("weighting") != "equal"
+        ):
+            raise ValueError("Inconsistent rotating CH2 forecast")
+        layout = dict(sampling=sampling, drawsPerMember=4, weatherByDraw=groups)
+    elif sampling is not None:
+        raise ValueError("Unsupported sampling scheme")
+    if (
+        (4 if layout else physical) * weather != m["road_trajectories"]
+        or p.get("schema") != (2 if layout else 1)
+        or p.get("sampling") != sampling
+        or p.get("weather_count") != weather
+        or p.get("physical_count") != physical
+        or p.get("engine") != contract["engine"]
+        or not isinstance(p.get("build_id"), str)
+        or len(p["build_id"]) != 64
+    ):
+        raise ValueError("Inconsistent forecast provenance")
+    mode = m["observations"]["mode"] if "observations" in m else "off"
+    if mode not in ("off", "measured", "nearby", "both"):
+        raise ValueError("Unsupported observation mode")
+    return dict(
+        schema=p["schema"],
+        **layout,
+        engine=contract["engine"],
+        nativeId=m["id"],
+        packageVersion=m["package_version"],
+        buildId=p["build_id"],
+        observationMode=mode,
+        physicalCount=physical,
+        weatherCount=weather,
+        epoch=contract["physics"].get("epoch"),
+        initialization=m["initialization"]["method"],
+        inputKind=p["input_kind"],
+        forcingVersion=m["forcing_version"],
+        classification=m["versions"]["classification"],
+        weatherMembers=m["expected_members"],
+        physicalDraws=m["physical_draws"],
+        weighting=m["raw_ensemble_policy"],
+        intervalMinutes=m["time_axis"]["interval_minutes"],
+    )
+
+
 def publish(args):
     if args.analysis:
         folder, network, m, t, mask, flags, populate = analysis_input(args)
@@ -419,6 +498,10 @@ def publish(args):
             for start in range(0, m["samples"], args.block):
                 a = slice(start, min(m["samples"], start + args.block))
                 state, temp, prob, count = read(a)
+                if m["provenance"]["schema"] == 2 and not np.all(
+                    count == np.where(mask[a, None], 0, m["road_trajectories"])
+                ):
+                    raise ValueError("Rotating forecast count differs from network support")
                 for name, field in extra.items():
                     buf[name][:, a] = np.where(mask[a, None], np.nan, field[a]).T
                 invalid = (count == 0) | mask[a, None]
@@ -443,6 +526,8 @@ def publish(args):
         if args.analysis
         else {"ch1": "ICON-CH1-EPS", "ch2": "ICON-CH2-EPS"}[m["model"]]
     )
+    if m.get("provenance", {}).get("input_kind") == "labelled":
+        model = f"Hourly weather · {m['model'].upper()} layout"
     uid = hashlib.sha256(
         (
             "viewer-products-1"
@@ -455,8 +540,6 @@ def publish(args):
     ).hexdigest()[:32]
     n = m["samples"]
     valid = [datetime.fromtimestamp(int(v), tz=timezone.utc).isoformat() for v in t]
-    frames = []
-    strips = []
     strip_size = 1024
     entry = dict(
         id=uid,
@@ -472,6 +555,7 @@ def publish(args):
         cycle=m["init_time"],
         statistic=stat + " surface temperature · " + args.scenario,
         trajectoryCount=m["road_trajectories"],
+        provenance=provenance(m, args.analysis),
         times=valid,
         productSchema=1,
         cantons=network.get("selection", {}).get("cantons") or [],
@@ -492,7 +576,9 @@ def publish(args):
         )
         buf = np.memmap(Path(tmp) / "frames", dtype=dtype, mode="w+", shape=(len(t), n))
         populate(buf)
-        for k, time in enumerate(valid):
+
+        def write_frame(k):
+            time = valid[k]
             data = pa.table(
                 {
                     key: buf[key][k]
@@ -508,8 +594,9 @@ def publish(args):
                     {"valid": time, "network": geometry_file.name, "run": uid}
                 ),
             )
-            frames.append(frame.name)
-        for a in range(0, n, strip_size):
+            return frame.name
+
+        def write_strip(a):
             strip = dest / f"{uid}-s{a // strip_size}.arrow.bin"
             block = buf[:, a : a + strip_size].T
             data = pa.table(
@@ -519,10 +606,16 @@ def publish(args):
                 }
             )
             write_table(strip, data.replace_schema_metadata({"run": uid}))
-            strips.append(strip.name)
+            return strip.name
+
+        # Each worker owns a distinct file and a bounded slice of the read-only
+        # time buffer. map preserves lead and road order even on slow storage.
+        with ThreadPoolExecutor(max_workers=args.workers) as pool:
+            frames = list(pool.map(write_frame, range(len(valid))))
+            strips = list(pool.map(write_strip, range(0, n, strip_size)))
         if args.standalone:
             standalone(args.standalone, geometry_file, entry, buf, flags)
-        del buf
+        buf = None  # Release the shared mapping before removing the directory.
     entry.update(
         network=geometry_file.name, strips=strips, blockSize=strip_size, frames=frames
     )
@@ -560,11 +653,12 @@ if __name__ == "__main__":
         "--boundaries", type=Path, help="Full swissBOUNDARIES3D GeoPackage"
     )
     parser.add_argument("--block", type=int, default=2048)
+    parser.add_argument("--workers", type=int, default=1, help="Concurrent Arrow file writers")
     args = parser.parse_args()
     if args.analysis and not args.source:
         parser.error("Supply --source for analysis forcing provenance")
     if args.earlier and not args.analysis:
         parser.error("--earlier requires --analysis")
-    if args.block <= 0:
-        parser.error("block must be positive")
+    if args.block <= 0 or args.workers <= 0:
+        parser.error("block and workers must be positive")
     print(publish(args))

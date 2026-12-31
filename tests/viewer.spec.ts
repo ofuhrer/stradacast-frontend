@@ -106,6 +106,11 @@ test('read a real schema 2 publication, including the sample history', async ({ 
   await expect(page.locator('.bubble')).toHaveText('00:15')
   await page.locator('.series button').last().click()
   await expect(page.locator('.bubble')).toHaveText('02:00')
+  await button(page, 'Help and sources').click()
+  const source = page.locator('dialog')
+  await expect(source).toContainText('StradaCast 2.3.0')
+  await expect(source).toContainText('column-3/balanced-2/adaptive-snow-2')
+  await expect(source).toContainText('Road observation mode · off')
 })
 test('exported GeoParquet reproduces both endpoint values', async ({ page }) => {
   await open(page)
@@ -175,3 +180,17 @@ test('canton and control labels survive a change of view', async ({ page }) => {
   await button(page, 'Table').click()
   await expect(button(page, 'Basel-Stadt')).toBeVisible()
 })
+
+if (process.env.STRADACAST_EXAMPLE) {
+  test('installed forecast preserves the engine and both ensemble axes', async ({ page }) => {
+    await open(page)
+    await button(page, 'Open data').click()
+    await page.locator('[type=file]').setInputFiles(process.env.STRADACAST_EXAMPLE!)
+    await expect(page.locator('dialog')).toHaveCount(0)
+    await button(page, 'Help and sources').click()
+    const dialog = page.locator('dialog')
+    await expect(dialog).toContainText('column-3/balanced-2/adaptive-snow-2')
+    await expect(dialog).toContainText('16 physical draws × 11 weather members')
+    await expect(dialog).toContainText('Native run')
+  })
+}

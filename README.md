@@ -2,7 +2,7 @@
 
 A local-first map and table for experimental road weather in Switzerland. This is an independent React and TypeScript project. It can read files without a model installation, HPC access, API key or external tile service.
 
-**Research use only.** The demo uses invented conditions. The StradaCast 2.0 development forecasts remain experimental. Do not direct maintenance, traffic or public warnings from this viewer.
+**Research use only.** The demo uses invented conditions. The StradaCast forecasts remain experimental. Do not direct maintenance, traffic or public warnings from this viewer.
 
 ## Start
 
@@ -21,7 +21,7 @@ Open [the map](http://127.0.0.1:5178/). The initial scene uses 4,325 illustrativ
 - Switch runs at bottom left. The timeline selects actual valid endpoints. Click the time zone to switch between UTC and Zurich civil time. Cycle times stay in UTC.
 - Under **Open data**, choose a local file or connect to a catalogue URL. The help button shows provenance, selected length, valid time, temperature statistic and coverage.
 
-[Open the bundled 2.0 catalogue](http://127.0.0.1:5178/?feed=/continuous/catalog.json) to inspect a different example. This is an actual synthetic model run using the StradaCast continuous tutorial. A deterministic input stands in for KENDA. It contains three analysis checkpoints and ICON-CH1-EPS and ICON-CH2-EPS forks at hours one and three. The middle hour has no forecast. A separate [eight-step offline example](http://127.0.0.1:5178/?feed=/sample-feed/catalog.json) is available [as GeoParquet](public/sample-feed/offline.parquet).
+[Open the bundled 2.3 catalogue](http://127.0.0.1:5178/?feed=/continuous/catalog.json) to inspect a different example. This is an actual synthetic model run using the StradaCast continuous tutorial. A deterministic input stands in for KENDA. It contains three analysis checkpoints and ICON-CH1-EPS and ICON-CH2-EPS forks at hours one and three. The middle hour has no forecast. A separate [eight-step offline example](http://127.0.0.1:5178/?feed=/sample-feed/catalog.json) is available [as GeoParquet](public/sample-feed/offline.parquet).
 
 ## Windows, regions and road meteograms
 
@@ -44,7 +44,7 @@ Optional metadata `productSchema` set to 1 and `products` declare additional num
 
 The standalone reader runs entirely in the browser. The optional Python exporter currently lives in this repository. The planned split puts portable writing in the core and operational catalogue updates in the workflow. Neither is needed to open an existing file.
 
-The publisher targets [StradaCast v2.0.0](https://github.com/ofuhrer/stradacast/tree/v2.0.0), forecast schema 2, classification 1. It reads completed publications without changing them. Keep each independently updated network or scenario in a distinct catalogue. Use a persistent directory outside the application build for production data. Examples below use an ignored local directory.
+The publisher targets [StradaCast v2.3.0](https://github.com/ofuhrer/stradacast/tree/v2.3.0), forecast schema 2, classification 1. It reads completed publications without changing them. Keep each independently updated network or scenario in a distinct catalogue. Use a persistent directory outside the application build for production data. Examples below use an ignored local directory.
 
 Install the optional Python tooling in a separate environment for forecast exports.
 
@@ -62,7 +62,7 @@ Use the probabilistic profile or export the complete road ensemble with state an
 
 ### Deterministic analysis
 
-Use the Python environment of a matching StradaCast 2.0 installation to read a real AnalysisState directory. The publisher uses AnalysisState.blocks to check design, epoch, hash, geometry and supported rows. It calls the package classifier directly on the original double-precision stores, with the physical draws treated as equally weighted trajectories. Pass the **version directory** containing network.json. The --analysis flag declares that the external forcing was KENDA-CH1. Record the actual forcing release and attribution with --source.
+Use the Python environment of a matching StradaCast 2.3.0 installation to read a real AnalysisState directory. The publisher uses AnalysisState.blocks to check design, epoch, hash, geometry and supported rows. It calls the package classifier directly on the original double-precision stores, with the physical draws treated as equally weighted trajectories. Pass the **version directory** containing network.json. The --analysis flag declares that the external forcing was KENDA-CH1. Record the actual forcing release and attribution with --source.
 
 ```sh
 /path/to/stradacast/.venv/bin/python -B tools/publish.py \
@@ -116,10 +116,48 @@ sh tests/offline.sh /path/to/built/stradacast
 
 The Playwright suite uses local Chrome. The optional offline integration test copies tutorial inputs into a temporary folder and compares native summaries with full-member reduction. The source tree and release workflow remain independent.
 
-A local smoke measurement used 1,877,618 synthetic line segments, 10,000 route IDs, two time columns and randomly distributed values. In a warm Chrome session, selecting the 78 MiB GeoParquet file through Playwright took about 7.1 seconds to the new overview and 0.49 seconds to the second overview. The local Arrow catalogue took 0.74 and 0.21 seconds respectively. These single-run timings include file selection or catalogue fetch and UI updates, exclude final tile rendering and do not establish operational throughput. A live national 2.0 run, remote latency and constrained field devices remain unverified.
+A local smoke measurement used 1,877,618 synthetic line segments, 10,000 route IDs, two time columns and randomly distributed values. In a warm Chrome session, selecting the 78 MiB GeoParquet file through Playwright took about 7.1 seconds to the new overview and 0.49 seconds to the second overview. The local Arrow catalogue took 0.74 and 0.21 seconds respectively. These single-run timings include file selection or catalogue fetch and UI updates, exclude final tile rendering and do not establish operational throughput. A live national run, remote latency and constrained field devices remain unverified.
 
 ## Sources
 
 The Swiss context and demo geometry derive from Federal Office of Topography swisstopo [swissTLMRegio 2026](https://data.geo.admin.ch/ch.swisstopo.swisstlmregio/swisstlmregio_2026/swisstlmregio_2026_2056.shp.zip) and swissBOUNDARIES3D 2026-01. For cartographic rebuilds, place Road, Lake, FlowingWater and NamedLocation shapefiles with sidecars in .build using these short names, alongside the unpacked swissBOUNDARIES3D GeoPackage. Run tools/relief.py, tools/cartography.py and sh tools/context.sh with the Python tooling and GDAL including PMTiles support. Copy .build/cantons.geojson to tools/cantons.geojson if updating the publisher boundaries. The demo route guides and tunnel masks are illustrative.
 
 Relief derives from [Mapzen Terrain Tiles](https://github.com/tilezen/joerd/blob/master/docs/attribution.md). Produced using Copernicus data and information funded by the European Union – EU-DEM layers. The bundled examples use synthetic weather. Preserve MeteoSwiss, swisstopo and other applicable attribution for actual runs.
+
+## Refreshing bundled examples
+
+Build the matching core checkout, then run `sh tools/fixtures.sh ../stradacast /tmp/stradacast-feeds`
+with a new output directory. Replace the two bundled directories `public/continuous`
+and `public/sample-feed` with the corresponding outputs. Run `npm run build`,
+`npm test` and `sh tests/offline.sh ../stradacast`. These examples use synthetic
+inputs only. Each regeneration creates new run IDs.
+
+## Forecast provenance
+
+The publisher reads 2.3.0 forecasts with provenance schema 1. Standalone and catalogue
+records include the same provenance. They retain the native ID, engine,
+initialization and physical and weather counts. Forecast records also retain
+the package version, build digest, draw and weather labels, forcing
+version, weights and interval. An observation mode identifies runs configured for measured updates,
+nearby diagnostics or both. The viewer maps the native physical trajectories.
+It does not substitute nearby estimates or calibrated temperatures. Sensor
+identifiers and packet details stay outside the publication.
+The help panel shows the engine and ensemble axes. Labelled weather identifies the
+CH1 or CH2 layout separately from the weather source. An analysis carries its own
+design and one deterministic weather path.
+
+To test an installed example, run `stradacast demo valley` with the current core,
+then export it from the viewer checkout.
+
+```sh
+.venv/bin/python tools/publish.py valley/runs valley/network .work/feed --standalone .work/valley.parquet
+STRADACAST_EXAMPLE=.work/valley.parquet npm test
+```
+
+For rotating CH2, provenance schema 2 records `sampling=rotating-4-v1`,
+`drawsPerMember=4` and the exact `weatherByDraw` groups. The 16 physical
+settings span 84 equally weighted paths across 21 weather members. Use
+`trajectoryCount` and per-row valid counts for the displayed fractions.
+Re-export from the verified native summaries with this publisher. Older
+viewers accept only Cartesian schema 1. The optional `--workers` argument
+controls concurrency for independent Arrow frames and strips.

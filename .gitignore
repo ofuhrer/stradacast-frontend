@@ -11,3 +11,6 @@ public/feed
 .env*
 .private/
 playwright-report/
+
+.work/
+public/*/.publish.lock

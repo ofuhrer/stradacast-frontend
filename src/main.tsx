@@ -387,8 +387,8 @@ function App() {
           <hr />
           <h3>Workflow catalogue</h3>
           <p>
-            Follow a published analysis or forecast. The example includes synthetic 2.0 analyses and
-            forecasts.
+            Follow a published analysis or forecast. The example includes synthetic Balanced v2 analyses
+            and forecasts.
           </p>
           <input
             className="field"
@@ -428,6 +428,25 @@ function App() {
                 {info.networkVersion || info.network}
                 <br />
                 {info.statistic}
+                {info.provenance && (
+                  <>
+                    <br />
+                    {info.provenance.packageVersion && `StradaCast ${info.provenance.packageVersion} · `}
+                    {info.provenance.engine} · {info.provenance.initialization}
+                    <br />
+                    {info.provenance.schema === 2
+                      ? `${info.provenance.weatherCount} weather members × ${info.provenance.drawsPerMember} rotating draws from ${info.provenance.physicalCount} settings · ${info.trajectoryCount} trajectories`
+                      : `${info.provenance.physicalCount} physical draws × ${info.provenance.weatherCount} weather members`}
+                    <br />
+                    {info.provenance.observationMode && (
+                      <>
+                        Road observation mode · {info.provenance.observationMode}
+                        <br />
+                      </>
+                    )}
+                    Native run {info.provenance.nativeId}
+                  </>
+                )}
               </p>
               <p>
                 {info.size.toLocaleString('en-GB')} samples · {snap?.size.toLocaleString('en-GB')}{' '}
